@@ -1100,7 +1100,11 @@ inline int gpuDeviceInit(int devID)
     cudaDeviceProp deviceProp;
     checkCudaErrors(cudaGetDeviceProperties(&deviceProp, devID));
 
-    if (deviceProp.computeMode == cudaComputeModeProhibited)
+    // CUDA 13 removed computeMode and clockRate from cudaDeviceProp, so they're read as attributes
+    int computeMode;
+    checkCudaErrors(cudaDeviceGetAttribute(&computeMode, cudaDevAttrComputeMode, devID));
+
+    if (computeMode == cudaComputeModeProhibited)
     {
         fprintf(stderr, "Error: device is running in <Compute Mode Prohibited>, no threads can use ::cudaSetDevice().\n");
         return -1;
@@ -1142,9 +1146,11 @@ inline int gpuGetMaxGflopsDeviceId()
     while (current_device < device_count)
     {
         cudaGetDeviceProperties(&deviceProp, current_device);
+        int computeMode;
+        cudaDeviceGetAttribute(&computeMode, cudaDevAttrComputeMode, current_device);
 
         // If this GPU is not running on Compute Mode prohibited, then we can add it to the list
-        if (deviceProp.computeMode != cudaComputeModeProhibited)
+        if (computeMode != cudaComputeModeProhibited)
         {
             if (deviceProp.major > 0 && deviceProp.major < 9999)
             {
@@ -1171,9 +1177,12 @@ inline int gpuGetMaxGflopsDeviceId()
     while (current_device < device_count)
     {
         cudaGetDeviceProperties(&deviceProp, current_device);
+        int computeMode, clockRate;
+        cudaDeviceGetAttribute(&computeMode, cudaDevAttrComputeMode, current_device);
+        cudaDeviceGetAttribute(&clockRate, cudaDevAttrClockRate, current_device);
 
         // If this GPU is not running on Compute Mode prohibited, then we can add it to the list
-        if (deviceProp.computeMode != cudaComputeModeProhibited)
+        if (computeMode != cudaComputeModeProhibited)
         {
             if (deviceProp.major == 9999 && deviceProp.minor == 9999)
             {
@@ -1184,7 +1193,7 @@ inline int gpuGetMaxGflopsDeviceId()
                 sm_per_multiproc = _ConvertSMVer2Cores(deviceProp.major, deviceProp.minor);
             }
 
-            unsigned long long compute_perf  = (unsigned long long) deviceProp.multiProcessorCount * sm_per_multiproc * deviceProp.clockRate;
+            unsigned long long compute_perf  = (unsigned long long) deviceProp.multiProcessorCount * sm_per_multiproc * clockRate;
 
             if (compute_perf  > max_compute_perf)
             {

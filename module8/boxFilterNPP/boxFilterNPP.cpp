@@ -29,7 +29,48 @@
 #include <npp.h>
 
 #include <helper_string.h>
-#include <helper_cuda.h>
+
+// helper_cuda.h in common/inc reads cudaDeviceProp fields (computeMode, clockRate)
+// that CUDA 13 removed, so it no longer compiles. These replace the parts of it
+// this sample used.
+#define checkCudaErrors(call)                                                  \
+    do                                                                         \
+    {                                                                          \
+        cudaError_t err = (call);                                              \
+        if (err != cudaSuccess)                                                \
+        {                                                                      \
+            std::cerr << "CUDA error " << cudaGetErrorString(err) << " at "    \
+                      << __FILE__ << ":" << __LINE__ << std::endl;             \
+            exit(EXIT_FAILURE);                                                \
+        }                                                                      \
+    } while (0)
+
+// use -device=N if given, otherwise GPU 0
+inline int findCudaDevice(int argc, const char **argv)
+{
+    int dev = 0;
+    if (checkCmdLineFlag(argc, argv, "device"))
+    {
+        dev = getCmdLineArgumentInt(argc, argv, "device");
+    }
+    return dev;
+}
+
+inline bool checkCudaCapabilities(int major, int minor)
+{
+    int dev;
+    cudaDeviceProp deviceProp;
+    checkCudaErrors(cudaGetDevice(&dev));
+    checkCudaErrors(cudaGetDeviceProperties(&deviceProp, dev));
+    return deviceProp.major > major || (deviceProp.major == major && deviceProp.minor >= minor);
+}
+
+// NPP_CHECK_NPP in UtilNPP/Exceptions.h prints the status with this helper_cuda.h
+// function; the number it prints alongside can be looked up in nppdefs.h
+inline const char *_cudaGetErrorEnum(NppStatus status)
+{
+    return status < 0 ? "NPP error" : "NPP warning";
+}
 
 inline int cudaDeviceInit(int argc, const char **argv)
 {
@@ -167,12 +208,28 @@ int main(int argc, char *argv[])
         // It should round down when odd
         NppiPoint oAnchor = {oMaskSize.width / 2, oMaskSize.height / 2};
 
+        // CUDA 13 removed the NPP functions without _Ctx, and nppGetStreamContext,
+        // so describe the default stream and current device ourselves
+        NppStreamContext nppStreamCtx = {};
+        nppStreamCtx.hStream = 0;
+        checkCudaErrors(cudaGetDevice(&nppStreamCtx.nCudaDeviceId));
+        cudaDeviceProp oDeviceProp;
+        checkCudaErrors(cudaGetDeviceProperties(&oDeviceProp, nppStreamCtx.nCudaDeviceId));
+        nppStreamCtx.nMultiProcessorCount = oDeviceProp.multiProcessorCount;
+        nppStreamCtx.nMaxThreadsPerMultiProcessor = oDeviceProp.maxThreadsPerMultiProcessor;
+        nppStreamCtx.nMaxThreadsPerBlock = oDeviceProp.maxThreadsPerBlock;
+        nppStreamCtx.nSharedMemPerBlock = oDeviceProp.sharedMemPerBlock;
+        nppStreamCtx.nCudaDevAttrComputeCapabilityMajor = oDeviceProp.major;
+        nppStreamCtx.nCudaDevAttrComputeCapabilityMinor = oDeviceProp.minor;
+        checkCudaErrors(cudaStreamGetFlags(nppStreamCtx.hStream, &nppStreamCtx.nStreamFlags));
+
         // run box filter
         NPP_CHECK_NPP (
-                           nppiFilterBoxBorder_8u_C1R(oDeviceSrc.data(), oDeviceSrc.pitch(),
-                                                      oSrcSize, oSrcOffset,
-                                                      oDeviceDst.data(), oDeviceDst.pitch(),
-                                                      oSizeROI, oMaskSize, oAnchor, NPP_BORDER_REPLICATE) );
+                           nppiFilterBoxBorder_8u_C1R_Ctx(oDeviceSrc.data(), oDeviceSrc.pitch(),
+                                                          oSrcSize, oSrcOffset,
+                                                          oDeviceDst.data(), oDeviceDst.pitch(),
+                                                          oSizeROI, oMaskSize, oAnchor, NPP_BORDER_REPLICATE,
+                                                          nppStreamCtx) );
 
         // declare a host image for the result
         npp::ImageCPU_8u_C1 oHostDst(oDeviceDst.size());
