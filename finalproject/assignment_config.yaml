@@ -1,0 +1,10 @@
+folder: finalproject
+build:
+  - []
+
+# args: N beta seed amplitude output
+run:
+  - [512, 1.8, 1234, 50, rough.pgm]
+  - [512, 2.2, 1234, 50, medium.pgm]
+  - [512, 2.8, 1234, 50, smooth.pgm]
+  - [1024, 2.2, 42, 50, large.pgm]
