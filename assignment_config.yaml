@@ -1,8 +1,9 @@
-folder: module9
+folder: module12
 build:
   - []
 
 run:
-  - [10, 0.01]
-  - [20, 0.05]
-  - [40, 0.15]
+  - []
+  - [--useMap]
+  - [--subBuffers, 2, --ops, "clamp,scale", --elements, 8]
+  - [--subBuffers, 3, --ops, "square,square,add"]
