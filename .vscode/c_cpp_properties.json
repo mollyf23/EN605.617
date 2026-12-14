@@ -1,0 +1,25 @@
+{
+    "configurations": [
+        {
+            "name": "Linux (CUDA)",
+            "compilerPath": "/usr/local/cuda/bin/nvcc",
+            "intelliSenseMode": "linux-gcc-x64",
+            "cStandard": "c11",
+            "cppStandard": "c++20",
+            "includePath": [
+                "${workspaceFolder}/finalproject",
+                "${workspaceFolder}/finalproject/include",
+                "${workspaceFolder}/finalproject/imgui",
+                "${workspaceFolder}/finalproject/imgui/backends",
+                "${workspaceFolder}/common/inc",
+                "/usr/local/cuda/include"
+            ],
+            "defines": [
+                "BUILD_LINUX",
+                "GL_GLEXT_PROTOTYPES",
+                "GL_SILENCE_DEPRECATION"
+            ]
+        }
+    ],
+    "version": 4
+}

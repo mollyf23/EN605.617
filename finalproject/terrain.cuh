@@ -29,6 +29,9 @@ struct TerrainParams {
     float amplitude;            // max height after normalization
     float spacing;              // world-space distance between grid points
     unsigned long long seed;    // cuRAND seed
+    int erosionIterations;      // number of erosion iterations to perform
+    float talusAngle;           // angle of repose for talus slope
+    float erosionRate;           // rate of erosion per iteration
 };
 
 // GPU resources that live across regenerations. Created once, reused every
@@ -43,6 +46,7 @@ struct TerrainContext {
     cg::VertexAndNormal* d_vertices;  
     unsigned long long currentSeed;
     bool               noiseValid;
+    float4* d_flux;
 };
 
 // timings for each stage in milliseconds (measured with cudaEvents).
@@ -54,6 +58,7 @@ struct TerrainTimings {
     float minmax;
     float normalize;
     float mesh;
+    float erosion;
     float total;
 };
 
@@ -78,5 +83,8 @@ __global__ void normalizeKernel(float* heights, int N, float minH, float maxH,
                                 float amplitude);
 __global__ void buildMeshKernel(const float* heights, cg::VertexAndNormal* vertices,
                                 int N, float spacing);
+
+__global__ void computeErosionKernel(const float* heights, float4* flux, int N, float T, float erosionRate);
+__global__ void applyFluxKernel(float *heights, const float4 *flux, int N);
 
 #endif // TERRAIN_CUH

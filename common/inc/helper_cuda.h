@@ -555,14 +555,20 @@ static const char *_cudaGetErrorEnum(cufftResult error)
         case CUFFT_UNALIGNED_DATA:
             return "CUFFT_UNALIGNED_DATA";
 
+// removed in cuFFT 12 (CUDA 13)
+#if !defined(CUFFT_VERSION) || CUFFT_VERSION < 12000
         case CUFFT_INCOMPLETE_PARAMETER_LIST:
             return "CUFFT_INCOMPLETE_PARAMETER_LIST";
+#endif
 
         case CUFFT_INVALID_DEVICE:
             return "CUFFT_INVALID_DEVICE";
 
+// removed in cuFFT 12 (CUDA 13)
+#if !defined(CUFFT_VERSION) || CUFFT_VERSION < 12000
         case CUFFT_PARSE_ERROR:
             return "CUFFT_PARSE_ERROR";
+#endif
 
         case CUFFT_NO_WORKSPACE:
             return "CUFFT_NO_WORKSPACE";
@@ -570,8 +576,11 @@ static const char *_cudaGetErrorEnum(cufftResult error)
         case CUFFT_NOT_IMPLEMENTED:
             return "CUFFT_NOT_IMPLEMENTED";
 
+// removed in cuFFT 12 (CUDA 13)
+#if !defined(CUFFT_VERSION) || CUFFT_VERSION < 12000
         case CUFFT_LICENSE_ERROR:
             return "CUFFT_LICENSE_ERROR";
+#endif
 
         case CUFFT_NOT_SUPPORTED:
             return "CUFFT_NOT_SUPPORTED";

@@ -1,9 +1,12 @@
-folder: module12
+folder: finalproject
 build:
   - []
 
+# args: N beta seed amplitude output
 run:
-  - []
-  - [--useMap]
-  - [--subBuffers, 2, --ops, "clamp,scale", --elements, 8]
-  - [--subBuffers, 3, --ops, "square,square,add"]
+run:
+  - [512, 1.8, 1234, 50, rough.pgm, --pgm]
+  - [512, 2.2, 1234, 50, medium.pgm, --pgm]
+  - [512, 2.8, 1234, 50, smooth.pgm, --pgm]
+  - [1024, 2.2, 42, 50, large.pgm, --pgm]
+  - [512, 3.0, 1234, 120]          # interactive GUI - press Esc to close

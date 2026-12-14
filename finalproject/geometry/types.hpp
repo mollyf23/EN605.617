@@ -12,6 +12,7 @@
 #ifndef __GEOMETRY_TYPES_HPP__
 #define __GEOMETRY_TYPES_HPP__
 
+#include "geometry/point2.hpp"
 #include "geometry/point3.hpp"
 #include "geometry/vector3.hpp"
 
@@ -29,6 +30,22 @@ struct VertexAndNormal
     VertexAndNormal();
 
     VertexAndNormal(const Point3 &v);
+};
+
+/**
+ * Structure to hold a vertex position, normal, and texture coordinate
+ */
+struct PNTVertex
+{
+    Point3  vertex;
+    Vector3 normal;
+    Point2  texture;
+
+    PNTVertex();
+
+    PNTVertex(const Point3 &v);
+
+    PNTVertex(const Point3 &v, const Vector3 &n, const Point2 &tex);
 };
 
 } // namespace cg
