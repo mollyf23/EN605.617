@@ -162,17 +162,17 @@ __global__ void applyFluxKernel(float *heights, const float4 *flux, int N)
     float4 out = flux[idx];
     // subtract the flux values in the flux buffer for this index
     heights[idx] -= (out.x + out.y + out.z + out.w);
-    
+
     int left = y * N + (x - 1 + N) % N;
     int right = y * N + (x + 1) % N;
     int down = ((y - 1 + N) % N) * N + x;
     int up = ((y + 1) % N) * N + x;
 
     // add the flux values from the neighbors to this index
-    heights[idx] += flux[left].y; 
-    heights[idx] += flux[right].x; 
-    heights[idx] += flux[down].w;  
-    heights[idx] += flux[up].z;    
+    heights[idx] += flux[left].y;
+    heights[idx] += flux[right].x;
+    heights[idx] += flux[down].w;
+    heights[idx] += flux[up].z;
 }
 
 // compute the flux from each cell to its neighbors based on the height differences and the talus angle.
@@ -200,6 +200,86 @@ __global__ void computeErosionKernel(const float *heights, float4 *flux, int N, 
     float dR = h - hR;
     float dD = h - hD;
     float dU = h - hU;
+    // compute the distances if they are > T. track the max
+    if (dL > T)
+    {
+        dTotal += dL;
+        dMax = fmaxf(dMax, dL);
+    }
+    if (dR > T)
+    {
+        dTotal += dR;
+        dMax = fmaxf(dMax, dR);
+    }
+    if (dD > T)
+    {
+        dTotal += dD;
+        dMax = fmaxf(dMax, dD);
+    }
+    if (dU > T)
+    {
+        dTotal += dU;
+        dMax = fmaxf(dMax, dU);
+    }
+    // this means nothing is too steep, no erosion
+    if (dTotal == 0.0f)
+    {
+        flux[idx] = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+        return;
+    }
+    // calculate the erosion using the max difference and rate
+    float amount = erosionRate * (dMax - T);
+    float4 outFlux;
+    // compute the flux to each neighbor based on the distance and the max distance
+    outFlux.x = (dL > T) ? amount * (dL / dTotal) : 0.0f;
+    outFlux.y = (dR > T) ? amount * (dR / dTotal) : 0.0f;
+    outFlux.z = (dD > T) ? amount * (dD / dTotal) : 0.0f;
+    outFlux.w = (dU > T) ? amount * (dU / dTotal) : 0.0f;
+    flux[idx] = outFlux;
+}
+
+// we assume that N % BLOCK_DIM == 0, so that we can use shared memory to store a tile of the heights array
+__global__ void computeErosionKernelShared(const float *heights, float4 *flux, int N, float T, float erosionRate)
+{
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+
+    int idx = y * N + x;
+
+    __shared__ float tile[BLOCK_DIM + 2][BLOCK_DIM + 2]; // 18 x 18
+
+    int tx = threadIdx.x + 1;
+    int ty = threadIdx.y + 1;
+
+    tile[ty][tx] = heights[idx];
+
+    // threads on the block's edges have to wrap around 
+    if (threadIdx.x == 0)
+        tile[ty][0] = heights[y * N + (x - 1 + N) % N];
+    if (threadIdx.x == BLOCK_DIM - 1)
+        tile[ty][BLOCK_DIM + 1] = heights[y * N + (x + 1) % N];
+    if (threadIdx.y == 0)
+        tile[0][tx] = heights[((y - 1 + N) % N) * N + x];
+    if (threadIdx.y == BLOCK_DIM - 1)
+        tile[BLOCK_DIM + 1][tx] = heights[((y + 1) % N) * N + x];
+
+    // this makes sure that all threads have written to shared memory before we read from it
+    __syncthreads();
+
+    // read from shared memory 
+    float h = tile[ty][tx];
+    float hL = tile[ty][tx - 1];
+    float hR = tile[ty][tx + 1];
+    float hD = tile[ty - 1][tx];
+    float hU = tile[ty + 1][tx];
+
+    float dTotal = 0.0f;
+    float dMax = 0.0f;
+    float dL = h - hL;
+    float dR = h - hR;
+    float dD = h - hD;
+    float dU = h - hU;
+
     // compute the distances if they are > T. track the max
     if (dL > T)
     {
@@ -318,7 +398,10 @@ void generateTerrain(TerrainContext &ctx, const TerrainParams &p, TerrainTimings
     float T = tanf(p.talusAngle * 3.14159265358979323846f / 180.0f) * p.spacing;
     for (int i = 0; i < p.erosionIterations; ++i)
     {
-        computeErosionKernel<<<grid, block>>>(ctx.d_heights, ctx.d_flux, N, T, p.erosionRate);
+        if (p.useSharedMemory)
+            computeErosionKernelShared<<<grid, block>>>(ctx.d_heights, ctx.d_flux, N, T, p.erosionRate);
+        else
+            computeErosionKernel<<<grid, block>>>(ctx.d_heights, ctx.d_flux, N, T, p.erosionRate);
         applyFluxKernel<<<grid, block>>>(ctx.d_heights, ctx.d_flux, N);
     }
     checkCudaErrors(cudaGetLastError());

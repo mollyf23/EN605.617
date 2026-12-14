@@ -100,7 +100,7 @@ namespace cg
     }
 
     // Copy new vertex data into the existing VBO when terrain updates
-    void TerrainNode::update(const VertexAndNormal *host_verts)
+    void TerrainNode::set_vertices(const VertexAndNormal *host_verts)
     {
         glBindBuffer(GL_ARRAY_BUFFER, vbo_);
         glBufferSubData(GL_ARRAY_BUFFER, 0, n_ * n_ * sizeof(VertexAndNormal), host_verts);

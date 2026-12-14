@@ -32,6 +32,7 @@ struct TerrainParams {
     int erosionIterations;      // number of erosion iterations to perform
     float talusAngle;           // angle of repose for talus slope
     float erosionRate;           // rate of erosion per iteration
+    bool useSharedMemory;          // whether to use shared memory in erosion
 };
 
 // GPU resources that live across regenerations. Created once, reused every
@@ -84,6 +85,7 @@ __global__ void normalizeKernel(float* heights, int N, float minH, float maxH,
 __global__ void buildMeshKernel(const float* heights, cg::VertexAndNormal* vertices,
                                 int N, float spacing);
 
+__global__ void computeErosionKernelShared(const float* heights, float4* flux, int N, float T, float erosionRate);
 __global__ void computeErosionKernel(const float* heights, float4* flux, int N, float T, float erosionRate);
 __global__ void applyFluxKernel(float *heights, const float4 *flux, int N);
 

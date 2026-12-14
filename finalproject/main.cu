@@ -8,6 +8,7 @@
 //   amplitude  max height                    (default 50.0)
 //   output     PGM path                      (default terrain.pgm)
 //  --pgm      run headless (no OpenGL window)
+//  --shared   use shared memory in erosion kernel (default false)
 
 // Much of the code used for the OpenGL rendering portion is using code from my
 // Computer Graphics course (EN605.667) which provides a simple scene graph
@@ -43,7 +44,6 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_opengl3.h"
 
-
 SDL_Window *g_sdl_window = nullptr;
 SDL_GLContext g_gl_context;
 constexpr int32_t DRAWS_PER_SECOND = 72;
@@ -62,6 +62,8 @@ TerrainContext g_ctx;
 std::vector<cg::VertexAndNormal> g_host_verts;
 
 TerrainTimings g_last_timings = {};
+float g_copy_host_ms = 0, g_upload_gl_ms = 0;
+
 // Builds the ImGui panel for this frame.
 // Returns true if any terrain parameter changed.
 bool draw_ui()
@@ -72,20 +74,68 @@ bool draw_ui()
     changed |= ImGui::SliderFloat("beta", &g_terrain_params.beta, 1.5f, 4.0f);
     changed |= ImGui::SliderFloat("amplitude", &g_terrain_params.amplitude, 10.0f, 300.0f);
     changed |= ImGui::SliderInt("erosion iterations", &g_terrain_params.erosionIterations, 0, 100);
-    changed |= ImGui::SliderFloat("talus angle", &g_terrain_params.talusAngle, 0.0f, 90.0f);
-    changed |= ImGui::SliderFloat("erosion rate", &g_terrain_params.erosionRate, 0.0f, 1.0f);
+    changed |= ImGui::SliderFloat("talus angle", &g_terrain_params.talusAngle, 1.0f, 89.0f);
+    changed |= ImGui::SliderFloat("erosion rate", &g_terrain_params.erosionRate, 0.0f, 0.5f);
+    changed |= ImGui::Checkbox("shared memory erosion", &g_terrain_params.useSharedMemory);
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("Loads each block's heights into shared memory. Same terrain, compare the erosion time.");
+    }
 
     ImGui::Separator();
-    ImGui::Text("noise    %.3f ms", g_last_timings.noise);
-    ImGui::Text("shape    %.3f ms", g_last_timings.shape);
-    ImGui::Text("fft      %.3f ms", g_last_timings.fft);
-    ImGui::Text("extract  %.3f ms", g_last_timings.extract);
-    ImGui::Text("minmax   %.3f ms", g_last_timings.minmax);
-    ImGui::Text("normalize%.3f ms", g_last_timings.normalize);
-    ImGui::Text("erosion     %.3f ms", g_last_timings.erosion);
-    ImGui::Text("mesh     %.3f ms", g_last_timings.mesh);
-
-    ImGui::Text("total    %.3f ms", g_last_timings.total);
+    if (ImGui::BeginTable("timings", 2))
+    {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("noise");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.noise);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("shape");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.shape);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("fft");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.fft);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("extract");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.extract);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("minmax");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.minmax);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("normalize");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.normalize);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("erosion");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.erosion);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("mesh");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.mesh);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("total");
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f ms", g_last_timings.total);
+        ImGui::EndTable(); 
+    }
+    ImGui::Separator();
+    ImGui::Text("copy to host  %.3f ms", g_copy_host_ms);
+    ImGui::Text("upload to GL  %.3f ms", g_upload_gl_ms);
+    ImGui::Text("FPS           %.1f", ImGui::GetIO().Framerate);
     ImGui::End();
 
     return changed;
@@ -101,23 +151,17 @@ void regenerate(TerrainContext &ctx, const TerrainParams &p, std::vector<cg::Ver
 {
     TerrainTimings timings;
     generateTerrain(ctx, p, &timings);
+    auto t0 = std::chrono::high_resolution_clock::now();
     checkCudaErrors(cudaMemcpy(host_verts.data(), ctx.d_vertices,
                                host_verts.size() * sizeof(cg::VertexAndNormal),
                                cudaMemcpyDeviceToHost));
+    auto t1 = std::chrono::high_resolution_clock::now();
     g_last_timings = timings;
-    g_terrain->update(host_verts.data());
+    g_terrain->set_vertices(host_verts.data());
+    auto t2 = std::chrono::high_resolution_clock::now();
 
-    // Print timings for each stage of the terrain generation
-    printf("\nStage timings (ms)\n");
-    printf("  noise              %9.3f\n", timings.noise);
-    printf("  shape spectrum     %9.3f\n", timings.shape);
-    printf("  inverse FFT        %9.3f\n", timings.fft);
-    printf("  extract real       %9.3f\n", timings.extract);
-    printf("  min/max            %9.3f\n", timings.minmax);
-    printf("  normalize          %9.3f\n", timings.normalize);
-    printf("  erosion            %9.3f\n", timings.erosion);
-    printf("  build mesh         %9.3f\n", timings.mesh);
-    printf("  TOTAL              %9.3f\n", timings.total);
+    g_copy_host_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
+    g_upload_gl_ms = std::chrono::duration<float, std::milli>(t2 - t1).count();
 }
 
 static bool isPowerOfTwo(int n)
@@ -518,21 +562,34 @@ int main(int argc, char **argv)
     g_terrain_params.talusAngle = 30.0f;
     g_terrain_params.erosionRate = 0.3f;
     g_terrain_params.spacing = 1.0f;
+    // default shaRed memory usage to false, can be set to true with --shared flag
+    g_terrain_params.useSharedMemory = false;
     const char *outPath = (argc > 5) ? argv[5] : "terrain.pgm";
 
-    if (!isPowerOfTwo(g_terrain_params.N))
+    if (!isPowerOfTwo(g_terrain_params.N) || g_terrain_params.N < 16)
     {
-        fprintf(stderr, "N must be a power of 2 (got %d)\n", g_terrain_params.N);
+        fprintf(stderr, "N must be a power of 2 (got %d) and at least 16\n", g_terrain_params.N);
         return EXIT_FAILURE;
     }
 
-    // check ---pgm flag for runHeadless mode (no OpenGL window)
+    // check --shared flag for using shared memory in erosion kernel
+    // check --pgm flag for runHeadless mode (no OpenGL window)
+    bool headless = false;
     for (int i = 1; i < argc; ++i)
     {
+        if (strcmp(argv[i], "--shared") == 0)
+        {
+            g_terrain_params.useSharedMemory = true;
+        }
         if (strcmp(argv[i], "--pgm") == 0)
         {
-            return runHeadless(outPath);
+            headless = true;
         }
+    }
+
+    if (headless)
+    {
+        return runHeadless(outPath);
     }
 
     // route opengl to run on the gpu through wsl on windows

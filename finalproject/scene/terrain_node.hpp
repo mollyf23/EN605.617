@@ -38,7 +38,7 @@ namespace cg
     void init(uint32_t n, int32_t position_loc, int32_t normal_loc);
 
     // Copy new vertex data into the existing VBO when terrain updates
-    void update(const VertexAndNormal *host_verts);
+    void set_vertices(const VertexAndNormal *host_verts);
 
     /**
      * Draw this geometry node.
