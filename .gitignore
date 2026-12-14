@@ -33,3 +33,10 @@
 
 .DS_Store
 .DS_Store?
+
+!finalproject/lib/linux/SDL3/libSDL3.so
+
+finalproject/imgui.ini
+finalproject/*.pgm
+assignment_output.txt
+.assignment_status.env
