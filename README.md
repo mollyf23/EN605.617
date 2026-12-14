@@ -13,4 +13,16 @@ the camera is also movable by holding down the mouse button on any part of the s
 
 To generate a new random seed for vertices, use 'S' on the keyboard. 
 
+There is also a headless mode that can be run to output the height maps to a PGM file using a --pgm flag.
+
+Usage:
+terrain.exe [N] [beta] [seed] [amplitude] [output] 
+//   N          grid size, power of 2         (default 512)
+//   beta       spectral exponent             (default 2.2)
+//   seed       cuRAND seed                   (default 1234)
+//   amplitude  max height                    (default 50.0)
+//   output     PGM path                      (default terrain.pgm)
+//  --pgm      run headless (no OpenGL window)
+//  --shared   use shared memory in erosion kernel (default false)
+
 the assignment_config.yaml is configured to run the program multiple times in PGM mode where it just outputs terrain to a pgm file, and then run once more to open the GUI for user interaction.
